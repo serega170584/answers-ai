@@ -22,12 +22,12 @@
   - [x]* 2.5 Выяснить, какое исключение даёт `openai` на не-JSON теле ответа, и добавить для него тест. Если это не `APIResponseValidationError`, дополнить таблицу в `design.md` и ветку `except`
     - _Треб. 4.2_
 
-- [ ] 3. Проверка готовности
-  - [ ] 3.1 `pyproject.toml`: перенести `httpx` из `dev` в основные зависимости; переустановить окружение
+- [x] 3. Проверка готовности
+  - [x] 3.1 `pyproject.toml`: перенести `httpx` из `dev` в основные зависимости; переустановить окружение
     - _Треб. 2.1_
-  - [ ] 3.2 `adapters/ollama_readiness.py`: `OllamaReadiness(base_url, model, timeout=3.0)`; запрос `GET {base_url}/models`, поиск `MODEL` в `data[].id`, для модели без тега сравнение с `<имя>:latest`; результаты `ready`, `unreachable`, `bad_response`, `model_not_found`
+  - [x] 3.2 `adapters/ollama_readiness.py`: `OllamaReadiness(base_url, model, timeout=3.0)`; запрос `GET {base_url}/models`, поиск `MODEL` в `data[].id`, для модели без тега сравнение с `<имя>:latest`; результаты `ready`, `unreachable`, `bad_response`, `model_not_found`
     - _Треб. 2.1, 2.2, 2.3, 2.4, 2.5_
-  - [ ]* 3.3 Тесты `tests/adapters/test_ollama_readiness.py` на подменённом транспорте: модель найдена; модель без тега находит `:latest`; модели нет в списке; ошибка соединения; таймаут; ответ не 200; тело не JSON; тело без поля `data`
+  - [x]* 3.3 Тесты `tests/adapters/test_ollama_readiness.py` на подменённом транспорте: модель найдена; модель без тега находит `:latest`; модели нет в списке; ошибка соединения; таймаут; ответ не 200; тело не JSON; тело без поля `data`
     - _Треб. 2.2, 2.3_
 
 - [ ] 4. Единый формат ошибок в API
