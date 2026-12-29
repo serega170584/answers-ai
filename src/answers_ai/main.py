@@ -1,0 +1,31 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from answers_ai.adapters.llm_openai_compat import OpenAICompatLLM
+from answers_ai.adapters.retriever_memory import InMemoryRetriever
+from answers_ai.api.routes import answer
+from answers_ai.application.answer_question import AnswerQuestion
+from answers_ai.config import Settings
+from answers_ai.observability.tracing import init_langfuse, shutdown_langfuse
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = Settings()  # при отсутствии обязательных настроек запуск завершается ошибкой
+    langfuse_client = init_langfuse(settings)
+    llm = OpenAICompatLLM(
+        base_url=settings.ollama_url,
+        model=settings.model,
+        timeout=settings.llm_timeout_seconds,
+    )
+    app.state.answer_question = AnswerQuestion(retriever=InMemoryRetriever(), llm=llm)
+    try:
+        yield
+    finally:
+        shutdown_langfuse(langfuse_client)
+
+
+app = FastAPI(title="answers-ai", lifespan=lifespan)
+app.include_router(answer.router)

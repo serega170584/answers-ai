@@ -1,0 +1,251 @@
+{
+  "info": {
+    "name": "answers-ai",
+    "description": "Запросы к сервису answers-ai (этап 1): POST /v1/answer. Переменные коллекции: baseUrl, userId.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "userId", "value": "user-1" }
+  ],
+  "item": [
+    {
+      "name": "Answer",
+      "item": [
+        {
+          "name": "С контекстом: доставка",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('answer - непустая строка', () => {",
+                  "  pm.expect(body.answer).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('trace_id - строка или null', () => {",
+                  "  pm.expect(body).to.have.property('trace_id');",
+                  "  if (body.trace_id !== null) pm.expect(body.trace_id).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Сколько идёт доставка?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "answer"]
+            },
+            "description": "Вопрос содержит ключевое слово 'доставк', поэтому находится документ про доставку."
+          }
+        },
+        {
+          "name": "С контекстом: возврат",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answer - непустая строка', () => {",
+                  "  pm.expect(pm.response.json().answer).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Можно ли вернуть товар?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "answer"]
+            },
+            "description": "Ключевое слово 'вернуть' находит документ про возврат."
+          }
+        },
+        {
+          "name": "Без контекста",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answer - непустая строка', () => {",
+                  "  pm.expect(pm.response.json().answer).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Какая сегодня погода?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "answer"]
+            },
+            "description": "Ни одно ключевое слово не совпадает, модель вызывается с промптом 'контекста нет'. В Langfuse у трейса будет context_found=false."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Валидация",
+      "item": [
+        {
+          "name": "Пустой вопрос (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Статус 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"   \"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "answer"]
+            },
+            "description": "Строка из пробелов после strip() пуста."
+          }
+        },
+        {
+          "name": "Слишком длинный вопрос (422)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.variables.set('longQuestion', 'x'.repeat(1001));"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Статус 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"{{longQuestion}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "answer"]
+            },
+            "description": "1001 символ при лимите 1000. Строка формируется в pre-request скрипте."
+          }
+        },
+        {
+          "name": "Нет поля question (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Статус 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "answer"]
+            }
+          }
+        },
+        {
+          "name": "Нет заголовка X-User-Id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Статус 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Сколько идёт доставка?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "answer"]
+            },
+            "description": "Postman не добавляет X-User-Id сам, поэтому заголовок отсутствует."
+          }
+        }
+      ]
+    }
+  ]
+}
