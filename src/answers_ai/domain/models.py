@@ -27,3 +27,9 @@ class Answer:
     text: str
     trace_id: str | None
     context_found: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Readiness:
+    ready: bool
+    reason: str | None = None

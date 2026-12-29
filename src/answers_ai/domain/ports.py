@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from answers_ai.domain.models import Completion, Document, Message
+from answers_ai.domain.models import Completion, Document, Message, Readiness
 
 
 class Retriever(Protocol):
@@ -9,3 +9,7 @@ class Retriever(Protocol):
 
 class LLMClient(Protocol):
     async def complete(self, messages: list[Message]) -> Completion: ...
+
+
+class ReadinessCheck(Protocol):
+    async def check(self) -> Readiness: ...
