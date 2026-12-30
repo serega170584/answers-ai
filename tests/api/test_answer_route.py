@@ -59,7 +59,12 @@ def test_trace_id_may_be_null(client, use_case):
 
 @pytest.mark.parametrize("question", ["", "   ", "x" * 1001])
 def test_invalid_question_returns_422(client, question):
-    assert post(client, question=question).status_code == 422
+    response = post(client, question=question)
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert [d["field"] for d in error["details"]] == ["question"]
 
 
 def test_question_of_max_length_is_accepted(client):
@@ -70,6 +75,8 @@ def test_missing_question_field_returns_422(client):
     response = client.post("/v1/answer", json={}, headers={"X-User-Id": "user-1"})
 
     assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert response.json()["error"]["details"][0]["field"] == "question"
 
 
 @pytest.mark.parametrize(
@@ -80,6 +87,7 @@ def test_missing_or_invalid_user_id_returns_400(client, use_case, headers):
     response = post(client, headers=headers)
 
     assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_user_id"
     assert use_case.calls == []
 
 
@@ -92,3 +100,4 @@ def test_non_ascii_user_id_returns_400(client):
     response = post(client, headers={"X-User-Id": "usér".encode("latin-1")})
 
     assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_user_id"

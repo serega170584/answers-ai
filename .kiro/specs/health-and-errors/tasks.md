@@ -30,14 +30,14 @@
   - [x]* 3.3 Тесты `tests/adapters/test_ollama_readiness.py` на подменённом транспорте: модель найдена; модель без тега находит `:latest`; модели нет в списке; ошибка соединения; таймаут; ответ не 200; тело не JSON; тело без поля `data`
     - _Треб. 2.2, 2.3_
 
-- [ ] 4. Единый формат ошибок в API
-  - [ ] 4.1 `api/errors.py`: `ApiError`, функция `error_body`, функция `register_exception_handlers` с обработчиками `ApiError`, `RequestValidationError`, `StarletteHTTPException`, `LLMUnavailable`, `LLMBadResponse`, `Exception`; для `422` формировать `details` только из имени поля и сообщения; логировать `LLMError` на уровне warning, а необработанные исключения через `logger.exception`
+- [x] 4. Единый формат ошибок в API
+  - [x] 4.1 `api/errors.py`: `ApiError`, функция `error_body`, функция `register_exception_handlers` с обработчиками `ApiError`, `RequestValidationError`, `StarletteHTTPException`, `LLMUnavailable`, `LLMBadResponse`, `Exception`; для `422` формировать `details` только из имени поля и сообщения; логировать `LLMError` на уровне warning, а необработанные исключения через `logger.exception`
     - _Треб. 3.5, 4.4, 5.1, 5.2, 5.3, 6.1, 6.2, 6.4, 6.5_
-  - [ ] 4.2 `api/dependencies.py`: `get_user_id` выбрасывает `ApiError(400, "invalid_user_id", ...)` вместо `HTTPException`; добавить `get_readiness_check`
+  - [x] 4.2 `api/dependencies.py`: `get_user_id` выбрасывает `ApiError(400, "invalid_user_id", ...)` вместо `HTTPException`
     - _Треб. 6.3, 6.6_
-  - [ ]* 4.3 Обновить тесты этапа 1 в `tests/api/test_answer_route.py`: для `400` и `422` проверять новое тело (`code`, `message`, `details`), коды ответов оставить прежними
+  - [x]* 4.3 Обновить тесты этапа 1 в `tests/api/test_answer_route.py`: для `400` и `422` проверять новое тело (`code`, `message`, `details`), коды ответов оставить прежними
     - _Треб. 6.2, 6.3, 6.6, 8.5_
-  - [ ]* 4.4 Новые тесты `tests/api/test_errors.py` с `TestClient(app, raise_server_exceptions=False)`:
+  - [x]* 4.4 Новые тесты `tests/api/test_errors.py` с `TestClient(app, raise_server_exceptions=False)`:
     - `LLMUnavailable` даёт `503` и `llm_unavailable`;
     - `LLMBadResponse` даёт `502` и `llm_bad_response`;
     - неожиданное исключение даёт `500` и `internal_error`;
@@ -47,9 +47,9 @@
     - _Треб. 3.5, 4.4, 5.1, 5.2, 6.4, 6.5_
 
 - [ ] 5. Эндпоинты health и ready
-  - [ ] 5.1 `api/routes/health.py`: `GET /health` без зависимостей, `GET /ready` через `ReadinessCheck` (`200` или `503` с `reason`)
+  - [ ] 5.1 `api/routes/health.py`: `GET /health` без зависимостей, `GET /ready` через `ReadinessCheck` (`200` или `503` с `reason`); в `api/dependencies.py` добавить `get_readiness_check`
     - _Треб. 1.1, 1.2, 2.2, 2.3, 2.6_
-  - [ ] 5.2 `main.py`: создать `OllamaReadiness` в `lifespan` и положить в `app.state.readiness`, вызвать `register_exception_handlers(app)`, подключить роутер `health`; убедиться, что старт сервиса не зависит от доступности Ollama
+  - [ ] 5.2 `main.py`: создать `OllamaReadiness` в `lifespan` и положить в `app.state.readiness`, вызвать `register_exception_handlers(app)` (уже сделано в задаче 4), подключить роутер `health`; убедиться, что старт сервиса не зависит от доступности Ollama
     - _Треб. 2.1, 5.1, 6.1_
   - [ ]* 5.3 Тесты `tests/api/test_health.py` с подменой зависимости: `/health` отдаёт `200` и не вызывает проверку готовности; `/ready` отдаёт `200 ready`, а при `ready=False` отдаёт `503` и `reason`; в теле нет адреса и текстов исключений
     - _Треб. 1.1, 1.2, 2.2, 2.3, 2.6_

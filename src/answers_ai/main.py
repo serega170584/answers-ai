@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from answers_ai.adapters.llm_openai_compat import OpenAICompatLLM
 from answers_ai.adapters.retriever_memory import InMemoryRetriever
+from answers_ai.api.errors import register_exception_handlers
 from answers_ai.api.routes import answer
 from answers_ai.application.answer_question import AnswerQuestion
 from answers_ai.config import Settings
@@ -28,4 +29,5 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="answers-ai", lifespan=lifespan)
+register_exception_handlers(app)
 app.include_router(answer.router)
