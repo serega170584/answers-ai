@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from answers_ai.domain.models import Completion, Document, Message, Readiness
+from answers_ai.domain.models import Completion, Document, Message, Principal, Readiness
 
 
 class Retriever(Protocol):
@@ -13,3 +13,12 @@ class LLMClient(Protocol):
 
 class ReadinessCheck(Protocol):
     async def check(self) -> Readiness: ...
+
+
+class TokenVerifier(Protocol):
+    def verify(self, token: str) -> Principal:
+        """Проверяет токен и возвращает пользователя.
+
+        Выбрасывает `TokenExpired` или `InvalidToken`.
+        """
+        ...

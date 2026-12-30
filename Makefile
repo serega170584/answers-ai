@@ -7,8 +7,10 @@ PORT ?= 8000
 LANGFUSE_DIR := infra/langfuse
 COMPOSE := docker compose --project-directory $(LANGFUSE_DIR)
 KEYS_DIR := .keys
+SUB ?= dev-user
+TTL ?= 3600
 
-.PHONY: help install run test lint format check jwt-keys \
+.PHONY: help install run test lint format check jwt-keys token \
 	langfuse-up langfuse-down langfuse-stop langfuse-ps langfuse-logs
 
 help: ## Показать список команд
@@ -42,6 +44,9 @@ jwt-keys: ## Создать пару ключей RS256 в .keys/ (сущест�
 	@openssl rsa -in $(KEYS_DIR)/jwt_private.pem -pubout -out $(KEYS_DIR)/jwt_public.pem
 	@chmod 600 $(KEYS_DIR)/jwt_private.pem
 	@echo "Готово: $(KEYS_DIR)/jwt_private.pem (приватный, не коммитить) и $(KEYS_DIR)/jwt_public.pem"
+
+token: ## Выпустить JWT для разработки (SUB=dev-user TTL=3600), только токен в вывод
+	@$(BIN)/python scripts/issue_token.py --sub "$(SUB)" --ttl "$(TTL)"
 
 langfuse-up: ## Запустить стек Langfuse в фоне
 	$(COMPOSE) up -d

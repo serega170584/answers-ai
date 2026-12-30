@@ -1,11 +1,12 @@
 # Технологии
 
-## Стек этапа 1
+## Стек
 - Python 3.12
 - FastAPI, Uvicorn
 - Pydantic v2, pydantic-settings
 - Пакет `openai` как клиент к Ollama (OpenAI-совместимый API)
 - Langfuse Python SDK 5.x (`@observe`, `propagate_attributes`, `langfuse.openai`)
+- PyJWT с `cryptography` (проверка JWT, алгоритм RS256)
 - pytest, httpx
 - ruff
 - pyproject.toml
@@ -23,8 +24,18 @@
 - `OLLAMA_URL`
 - `MODEL`
 - `LLM_TIMEOUT_SECONDS`
+- `JWT_PUBLIC_KEY_PATH` (по умолчанию `.keys/jwt_public.pem`)
+- `JWT_ISSUER` (по умолчанию `answers-ai-dev`)
+- `JWT_AUDIENCE` (по умолчанию `answers-ai`)
 
 В репозитории лежит `.env.example` без значений, `.env` в `.gitignore`.
+
+## Аутентификация
+- Клиент передаёт `Authorization: Bearer <JWT>`, пользователь определяется полем `sub`.
+- Принимается только RS256, проверка идёт публичным ключом. Приватный ключ сервису не нужен и при загрузке отклоняется.
+- Ключи для разработки: `make jwt-keys` создаёт пару в `.keys/` (каталог в `.gitignore`), `make -s token SUB=ivan` выпускает токен.
+- Выпуск токена (`scripts/issue_token.py`) только для разработки, в продакшене токены выпускает внешняя сторона.
+- Токены и ключи не пишутся в логи, трейсы и ответы.
 
 ## Правила
 - Конфигурация только из переменных окружения через pydantic-settings.
@@ -36,8 +47,14 @@
 ## Команды
 Выполняются из корня `answers-ai/`. Окружение: `python3.12`, `venv` в `.venv/`.
 
-- Установка: `python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"`
-- Запуск: `.venv/bin/uvicorn answers_ai.main:app --reload --port 8000`
-- Тесты: `.venv/bin/pytest` (трейсинг выключается в `tests/conftest.py`)
-- Линтер: `.venv/bin/ruff check .`
-- Форматирование: `.venv/bin/ruff format .`
+Все команды доступны через `make` (`make help` показывает список).
+
+- Установка: `make install`
+- Запуск: `make run` (порт 8000, `PORT=9000` меняет порт)
+- Тесты: `make test` (трейсинг выключается в `tests/conftest.py`)
+- Линтер: `make lint`
+- Форматирование: `make format`
+- Всё сразу (линтер, формат, тесты): `make check`
+- Ключи JWT: `make jwt-keys`
+- Токен для разработки: `make -s token SUB=ivan TTL=3600`
+- Стек Langfuse: `make langfuse-up`, `langfuse-stop`, `langfuse-down`, `langfuse-ps`, `langfuse-logs`

@@ -14,7 +14,6 @@ from answers_ai.domain.errors import LLMBadResponse, LLMUnavailable
 from answers_ai.domain.models import Answer
 from answers_ai.main import app
 
-HEADERS = {"X-User-Id": "user-1"}
 QUESTION = {"question": "Сколько идёт доставка?"}
 
 
@@ -32,13 +31,13 @@ class OkUseCase:
 
 
 @pytest.fixture
-def make_client():
+def make_client(auth_headers):
     def factory(error: Exception | None = None) -> TestClient:
         # lifespan в тестах не запускается, поэтому зависимость подменяем всегда
         use_case = RaisingUseCase(error) if error is not None else OkUseCase()
         app.dependency_overrides[get_answer_question] = lambda: use_case
         # без raise_server_exceptions=False TestClient перебросил бы исключение вместо ответа
-        return TestClient(app, raise_server_exceptions=False)
+        return TestClient(app, raise_server_exceptions=False, headers=auth_headers)
 
     yield factory
     app.dependency_overrides.clear()
@@ -57,7 +56,7 @@ def test_error_body_with_details():
 def test_llm_unavailable_returns_503(make_client):
     client = make_client(LLMUnavailable("timeout"))
 
-    response = client.post("/v1/answer", json=QUESTION, headers=HEADERS)
+    response = client.post("/v1/answer", json=QUESTION)
 
     assert response.status_code == 503
     assert response.json() == {
@@ -68,7 +67,7 @@ def test_llm_unavailable_returns_503(make_client):
 def test_llm_bad_response_returns_502(make_client):
     client = make_client(LLMBadResponse("empty_completion"))
 
-    response = client.post("/v1/answer", json=QUESTION, headers=HEADERS)
+    response = client.post("/v1/answer", json=QUESTION)
 
     assert response.status_code == 502
     assert response.json() == {
@@ -79,7 +78,7 @@ def test_llm_bad_response_returns_502(make_client):
 def test_unexpected_error_returns_500(make_client):
     client = make_client(RuntimeError("boom"))
 
-    response = client.post("/v1/answer", json=QUESTION, headers=HEADERS)
+    response = client.post("/v1/answer", json=QUESTION)
 
     assert response.status_code == 500
     assert response.json() == {"error": {"code": "internal_error", "message": MESSAGE_INTERNAL}}
@@ -95,7 +94,7 @@ def test_unexpected_error_returns_500(make_client):
     ids=["503", "502", "500"],
 )
 def test_error_bodies_do_not_leak_internals(make_client, error):
-    response = make_client(error).post("/v1/answer", json=QUESTION, headers=HEADERS)
+    response = make_client(error).post("/v1/answer", json=QUESTION)
 
     text = response.text
     for secret in ("11434", "localhost", "qwen", "Traceback", "timeout", "empty_completion"):
@@ -107,7 +106,7 @@ def test_llm_error_is_logged_with_reason(make_client, caplog):
     client = make_client(LLMUnavailable("timeout"))
 
     with caplog.at_level(logging.WARNING, logger="answers_ai.api.errors"):
-        client.post("/v1/answer", json=QUESTION, headers=HEADERS)
+        client.post("/v1/answer", json=QUESTION)
 
     assert "LLMUnavailable: timeout" in caplog.text
 
@@ -116,7 +115,7 @@ def test_unexpected_error_is_logged_with_traceback(make_client, caplog):
     client = make_client(RuntimeError("boom"))
 
     with caplog.at_level(logging.ERROR, logger="answers_ai.api.errors"):
-        client.post("/v1/answer", json=QUESTION, headers=HEADERS)
+        client.post("/v1/answer", json=QUESTION)
 
     record = next(r for r in caplog.records if r.name == "answers_ai.api.errors")
     assert record.levelno == logging.ERROR
@@ -128,7 +127,7 @@ def test_validation_details_contain_field_and_message_only(make_client):
     client = make_client()
     secret_question = "x" * 1001
 
-    response = client.post("/v1/answer", json={"question": secret_question}, headers=HEADERS)
+    response = client.post("/v1/answer", json={"question": secret_question})
 
     assert response.status_code == 422
     details = response.json()["error"]["details"]
@@ -144,7 +143,7 @@ def test_malformed_json_body_returns_validation_error(make_client):
     response = client.post(
         "/v1/answer",
         content="{not json",
-        headers={**HEADERS, "Content-Type": "application/json"},
+        headers={"Content-Type": "application/json"},
     )
 
     assert response.status_code == 422
@@ -154,7 +153,7 @@ def test_malformed_json_body_returns_validation_error(make_client):
 
 
 def test_missing_body_returns_validation_error(make_client):
-    response = make_client().post("/v1/answer", headers=HEADERS)
+    response = make_client().post("/v1/answer")
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"

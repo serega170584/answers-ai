@@ -33,3 +33,10 @@ class Answer:
 class Readiness:
     ready: bool
     reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Principal:
+    """Проверенный пользователь. Сейчас только идентификатор, позже сюда могут добавиться роли."""
+
+    user_id: str

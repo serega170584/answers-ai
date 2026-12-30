@@ -8,8 +8,9 @@
 - `adapters` реализуют порты.
 - `api` занимается только HTTP: валидация, заголовки, коды ответа. Исключение: `GET /ready` обращается к порту `ReadinessCheck` напрямую, без use case, потому что это один вызов без логики.
 - Зависимости собираются в `dependencies.py` и `main.py`.
+- Пользователя определяет `get_user_id` в `api/dependencies.py`: он проверяет токен через порт `TokenVerifier` и не знает про PyJWT.
 
-## Раскладка (этапы 1 и 2)
+## Раскладка (этапы 1 и 2, аутентификация)
 ```
 answers-ai/
 ├── .kiro/steering/
@@ -29,8 +30,10 @@ answers-ai/
 │   │   ├── models.py
 │   │   ├── ports.py
 │   │   ├── prompts.py
+│   │   ├── identity.py
 │   │   └── errors.py
 │   ├── adapters/
+│   │   ├── jwt_verifier.py
 │   │   ├── llm_openai_compat.py
 │   │   ├── ollama_readiness.py
 │   │   └── retriever_memory.py
@@ -42,7 +45,9 @@ answers-ai/
 │   ├── application/
 │   ├── observability/
 │   └── api/
+├── scripts/issue_token.py  # выпуск JWT для разработки, вне пакета сервиса
 ├── infra/langfuse/         # docker-compose стека Langfuse
+├── .keys/                  # ключи JWT для разработки (в .gitignore)
 ├── postman/                # коллекция запросов
 ├── Makefile
 ├── .env.example
@@ -54,9 +59,10 @@ answers-ai/
 - `Retriever.search(question) -> list[Document]`
 - `LLMClient.complete(messages) -> Completion`
 - `ReadinessCheck.check() -> Readiness`
+- `TokenVerifier.verify(token) -> Principal` (синхронный)
 
 ## Эндпоинты
-- `POST /v1/answer`
+- `POST /v1/answer` (требует `Authorization: Bearer <JWT>`)
 - `GET /health` (liveness, внешние системы не опрашиваются)
 - `GET /ready` (readiness: Ollama отвечает и модель установлена, Langfuse не проверяется)
 
@@ -64,6 +70,7 @@ answers-ai/
 - Доменные ошибки лежат в `domain/errors.py`: `LLMUnavailable` (`503`), `LLMBadResponse` (`502`).
 - Адаптер LLM преобразует исключения `openai` в доменные ошибки.
 - Слой `api` (`api/errors.py`) преобразует их в HTTP-ответы. Все ошибки имеют вид `{"error": {"code", "message"}}`. Клиенту не возвращаются адрес Ollama, имя модели, тексты исключений и значения, присланные клиентом.
+- Ошибки аутентификации: `TokenExpired` (`401`, `token_expired`), `InvalidToken` (`401`, `invalid_token`), отсутствие токена (`401`, `missing_token`). Во всех `401` заголовок `WWW-Authenticate: Bearer`, сообщения общие, причина только в логе.
 - Исключение: тело `/ready` имеет вид `{"status", "reason"}`, потому что это ответ проверки состояния.
 
 ## Соглашения
@@ -71,3 +78,6 @@ answers-ai/
 - Тесты зеркалят структуру `src/`.
 - Use case тестируется на заглушках портов, без сети.
 - Для проверки `500` в тестах используется `TestClient(app, raise_server_exceptions=False)`.
+- Правила идентификатора пользователя (`validate_user_id`) лежат в `domain/identity.py` и общие для сервиса и `scripts/issue_token.py`.
+- Тесты JWT создают свою пару ключей (`tests/conftest.py`), файлы из `.keys/` не используют. В `build_token` нужно передавать загруженный объект ключа, а не PEM: загрузка и проверка ключа при каждом вызове замедляет прогон в десятки раз.
+- В API-тестах верификатор подменяет autouse-фикстура (`tests/api/conftest.py`), потому что `lifespan` в них не запускается.

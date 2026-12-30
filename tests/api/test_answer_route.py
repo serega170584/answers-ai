@@ -20,7 +20,7 @@ def use_case():
     fake = FakeUseCase()
     app.dependency_overrides[get_answer_question] = lambda: fake
     yield fake
-    app.dependency_overrides.clear()
+    app.dependency_overrides.pop(get_answer_question, None)
 
 
 @pytest.fixture
@@ -29,37 +29,42 @@ def client(use_case):
     return TestClient(app)
 
 
-def post(client, question="Сколько идёт доставка?", headers=None):
-    headers = {"X-User-Id": "user-1"} if headers is None else headers
+def post(client, headers, question="Сколько идёт доставка?"):
     return client.post("/v1/answer", json={"question": question}, headers=headers)
 
 
-def test_returns_answer_and_trace_id(client, use_case):
-    response = post(client)
+def test_returns_answer_and_trace_id(client, use_case, auth_headers):
+    response = post(client, auth_headers)
 
     assert response.status_code == 200
     assert response.json() == {"answer": "Доставка 2-5 дней", "trace_id": "trace-123"}
     assert use_case.calls == [("Сколько идёт доставка?", "user-1")]
 
 
-def test_question_is_stripped_before_use_case(client, use_case):
-    assert post(client, question="  вопрос  ").status_code == 200
+def test_user_id_comes_from_token_subject(client, use_case, make_headers):
+    post(client, make_headers(sub="ivan"))
+
+    assert use_case.calls == [("Сколько идёт доставка?", "ivan")]
+
+
+def test_question_is_stripped_before_use_case(client, use_case, auth_headers):
+    assert post(client, auth_headers, question="  вопрос  ").status_code == 200
 
     assert use_case.calls == [("вопрос", "user-1")]
 
 
-def test_trace_id_may_be_null(client, use_case):
+def test_trace_id_may_be_null(client, use_case, auth_headers):
     async def no_trace(question, user_id):
         return Answer(text="ok", trace_id=None, context_found=False)
 
     use_case.execute = no_trace
 
-    assert post(client).json() == {"answer": "ok", "trace_id": None}
+    assert post(client, auth_headers).json() == {"answer": "ok", "trace_id": None}
 
 
 @pytest.mark.parametrize("question", ["", "   ", "x" * 1001])
-def test_invalid_question_returns_422(client, question):
-    response = post(client, question=question)
+def test_invalid_question_returns_422(client, auth_headers, question):
+    response = post(client, auth_headers, question=question)
 
     assert response.status_code == 422
     error = response.json()["error"]
@@ -67,37 +72,13 @@ def test_invalid_question_returns_422(client, question):
     assert [d["field"] for d in error["details"]] == ["question"]
 
 
-def test_question_of_max_length_is_accepted(client):
-    assert post(client, question="x" * 1000).status_code == 200
+def test_question_of_max_length_is_accepted(client, auth_headers):
+    assert post(client, auth_headers, question="x" * 1000).status_code == 200
 
 
-def test_missing_question_field_returns_422(client):
-    response = client.post("/v1/answer", json={}, headers={"X-User-Id": "user-1"})
+def test_missing_question_field_returns_422(client, auth_headers):
+    response = client.post("/v1/answer", json={}, headers=auth_headers)
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
     assert response.json()["error"]["details"][0]["field"] == "question"
-
-
-@pytest.mark.parametrize(
-    "headers",
-    [{}, {"X-User-Id": ""}, {"X-User-Id": "   "}, {"X-User-Id": "u" * 129}],
-)
-def test_missing_or_invalid_user_id_returns_400(client, use_case, headers):
-    response = post(client, headers=headers)
-
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "invalid_user_id"
-    assert use_case.calls == []
-
-
-def test_user_id_of_max_length_is_accepted(client):
-    assert post(client, headers={"X-User-Id": "u" * 128}).status_code == 200
-
-
-def test_non_ascii_user_id_returns_400(client):
-    # HTTP-заголовки передаются в latin-1, поэтому отправляем байты
-    response = post(client, headers={"X-User-Id": "usér".encode("latin-1")})
-
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "invalid_user_id"

@@ -7,25 +7,38 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from answers_ai.domain.errors import LLMBadResponse, LLMUnavailable
+from answers_ai.domain.errors import InvalidToken, LLMBadResponse, LLMUnavailable, TokenExpired
 
 logger = logging.getLogger(__name__)
+
+WWW_AUTHENTICATE = {"WWW-Authenticate": "Bearer"}
 
 # Сообщения общие: адрес Ollama, имя модели и тексты исключений клиенту не отдаются.
 MESSAGE_VALIDATION = "Некорректный запрос"
 MESSAGE_LLM_UNAVAILABLE = "Модель временно недоступна, повторите запрос позже"
 MESSAGE_LLM_BAD_RESPONSE = "Модель вернула некорректный ответ"
 MESSAGE_INTERNAL = "Внутренняя ошибка сервиса"
+# Сообщения аутентификации общие: причина отказа клиенту не раскрывается.
+MESSAGE_MISSING_TOKEN = "Требуется заголовок Authorization: Bearer <token>"
+MESSAGE_INVALID_TOKEN = "Недействительный токен"
+MESSAGE_TOKEN_EXPIRED = "Срок действия токена истёк"
 
 
 class ApiError(Exception):
-    """Ошибка, которую формирует сам слой API (например, некорректный заголовок)."""
+    """Ошибка, которую формирует сам слой API (например, отсутствие токена)."""
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
+        self.headers = headers
 
 
 def error_body(code: str, message: str, details: list[dict[str, str]] | None = None) -> dict:
@@ -58,7 +71,18 @@ def _field_name(loc: tuple) -> str:
 
 
 async def _handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
-    return _response(exc.status_code, exc.code, exc.message)
+    return _response(exc.status_code, exc.code, exc.message, headers=exc.headers)
+
+
+async def _handle_token_expired(request: Request, exc: TokenExpired) -> JSONResponse:
+    # str(exc) содержит только имя класса и причину, сам токен в исключение не попадает
+    logger.warning("Отказ в доступе: %s", exc)
+    return _response(401, "token_expired", MESSAGE_TOKEN_EXPIRED, headers=WWW_AUTHENTICATE)
+
+
+async def _handle_invalid_token(request: Request, exc: InvalidToken) -> JSONResponse:
+    logger.warning("Отказ в доступе: %s", exc)
+    return _response(401, "invalid_token", MESSAGE_INVALID_TOKEN, headers=WWW_AUTHENTICATE)
 
 
 async def _handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -97,6 +121,8 @@ async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
 
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _handle_api_error)
+    app.add_exception_handler(TokenExpired, _handle_token_expired)
+    app.add_exception_handler(InvalidToken, _handle_invalid_token)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(LLMUnavailable, _handle_llm_unavailable)

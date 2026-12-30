@@ -1,24 +1,34 @@
 from typing import Annotated
 
-from fastapi import Header, Request
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from answers_ai.api.errors import ApiError
+from answers_ai.api.errors import MESSAGE_MISSING_TOKEN, WWW_AUTHENTICATE, ApiError
 from answers_ai.application.answer_question import AnswerQuestion
-from answers_ai.domain.ports import ReadinessCheck
+from answers_ai.domain.ports import ReadinessCheck, TokenVerifier
 
-MAX_USER_ID_LENGTH = 128
+# auto_error=False: отсутствие токена обрабатываем сами, в едином формате ошибок.
+# Схема также добавляет в /docs кнопку Authorize.
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_user_id(x_user_id: Annotated[str | None, Header()] = None) -> str:
-    user_id = (x_user_id or "").strip()
-    # Langfuse принимает user_id только в US-ASCII, поэтому остальное отсекаем здесь.
-    if not user_id or len(user_id) > MAX_USER_ID_LENGTH or not user_id.isascii():
+def get_token_verifier(request: Request) -> TokenVerifier:
+    return request.app.state.token_verifier
+
+
+def get_user_id(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    verifier: Annotated[TokenVerifier, Depends(get_token_verifier)],
+) -> str:
+    """Пользователь определяется только проверенным токеном (поле `sub`)."""
+    if credentials is None:
         raise ApiError(
-            status_code=400,
-            code="invalid_user_id",
-            message="Заголовок X-User-Id обязателен: до 128 символов, только ASCII",
+            status_code=401,
+            code="missing_token",
+            message=MESSAGE_MISSING_TOKEN,
+            headers=WWW_AUTHENTICATE,
         )
-    return user_id
+    return verifier.verify(credentials.credentials).user_id
 
 
 def get_answer_question(request: Request) -> AnswerQuestion:

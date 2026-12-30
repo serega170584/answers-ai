@@ -1,7 +1,14 @@
 import pytest
 
-from answers_ai.domain.errors import LLMBadResponse, LLMError, LLMUnavailable
-from answers_ai.domain.models import Readiness
+from answers_ai.domain.errors import (
+    AuthError,
+    InvalidToken,
+    LLMBadResponse,
+    LLMError,
+    LLMUnavailable,
+    TokenExpired,
+)
+from answers_ai.domain.models import Principal, Readiness
 
 
 @pytest.mark.parametrize("error_class", [LLMUnavailable, LLMBadResponse])
@@ -50,3 +57,47 @@ def test_error_can_be_chained_with_original_exception():
 def test_readiness_defaults_to_no_reason():
     assert Readiness(ready=True) == Readiness(ready=True, reason=None)
     assert Readiness(ready=False, reason="unreachable").reason == "unreachable"
+
+
+@pytest.mark.parametrize("error_class", [TokenExpired, InvalidToken])
+def test_auth_errors_are_auth_errors(error_class):
+    assert issubclass(error_class, AuthError)
+    assert issubclass(error_class, Exception)
+
+
+def test_auth_errors_are_not_related_to_each_other_or_to_llm_errors():
+    assert not issubclass(TokenExpired, InvalidToken)
+    assert not issubclass(InvalidToken, TokenExpired)
+    assert not issubclass(AuthError, LLMError)
+    assert not issubclass(LLMError, AuthError)
+
+
+@pytest.mark.parametrize(
+    ("error_class", "reason", "expected"),
+    [
+        (TokenExpired, "ExpiredSignatureError", "TokenExpired: ExpiredSignatureError"),
+        (InvalidToken, "invalid_subject", "InvalidToken: invalid_subject"),
+    ],
+)
+def test_auth_error_str_contains_class_name_and_reason(error_class, reason, expected):
+    error = error_class(reason)
+
+    assert error.reason == reason
+    assert str(error) == expected
+
+
+def test_auth_error_can_be_chained_with_original_exception():
+    original = ValueError("boom")
+
+    with pytest.raises(InvalidToken) as exc_info:
+        try:
+            raise original
+        except ValueError as exc:
+            raise InvalidToken("DecodeError") from exc
+
+    assert exc_info.value.__cause__ is original
+
+
+def test_principal_holds_user_id():
+    assert Principal(user_id="user-1").user_id == "user-1"
+    assert Principal(user_id="a") == Principal(user_id="a")

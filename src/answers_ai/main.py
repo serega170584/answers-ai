@@ -3,19 +3,28 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from answers_ai.adapters.jwt_verifier import JwtVerifier, load_public_key
 from answers_ai.adapters.llm_openai_compat import OpenAICompatLLM
 from answers_ai.adapters.ollama_readiness import OllamaReadiness
 from answers_ai.adapters.retriever_memory import InMemoryRetriever
 from answers_ai.api.errors import register_exception_handlers
 from answers_ai.api.routes import answer, health
 from answers_ai.application.answer_question import AnswerQuestion
-from answers_ai.config import Settings
+from answers_ai.config import JwtSettings, Settings
 from answers_ai.observability.tracing import init_langfuse, shutdown_langfuse
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = Settings()  # при отсутствии обязательных настроек запуск завершается ошибкой
+    # Ключ загружается до инициализации Langfuse: при проблеме с ключом запуск падает сразу
+    # с понятным сообщением (JwtKeyError), не создавая фоновых потоков SDK.
+    jwt_settings = JwtSettings()
+    app.state.token_verifier = JwtVerifier(
+        public_key=load_public_key(jwt_settings.jwt_public_key_path),
+        issuer=jwt_settings.jwt_issuer,
+        audience=jwt_settings.jwt_audience,
+    )
     langfuse_client = init_langfuse(settings)
     llm = OpenAICompatLLM(
         base_url=settings.ollama_url,
