@@ -27,8 +27,8 @@ sequenceDiagram
   participant U as AnswerQuestion
   participant T as Retriever
   participant L as LLMClient
-  C->>R: POST /v1/answer {question}, X-User-Id
-  R->>R: валидация схемы и заголовка
+  C->>R: POST /v1/answer {question}, Authorization: Bearer
+  R->>R: проверка токена и валидация схемы
   R->>U: execute(question, user_id)
   U->>U: открыть трейс (user_id, теги)
   U->>T: search(question) [спан retrieve]
@@ -103,7 +103,7 @@ sequenceDiagram
 - `AnswerResponse`: `answer: str`, `trace_id: str | None`.
 
 **dependencies.py**
-- `get_user_id(x_user_id: str | None = Header(None))`: пустой, отсутствующий или длиннее 128 символов даёт `HTTPException(400)`.
+- `get_user_id`: проверяет токен `Authorization: Bearer` через порт `TokenVerifier` и возвращает `sub`; при отсутствии или недействительности токена `401` (спека `jwt-auth`). Первоначально пользователь определялся заголовком `X-User-Id`, он заменён.
 - `get_answer_question(request)`: берёт собранный use case из `app.state`.
 
 **routes/answer.py**: `POST /v1/answer`, `async def`, вызывает use case и возвращает `AnswerResponse`.
@@ -126,7 +126,7 @@ sequenceDiagram
 | Ситуация | Поведение | Код |
 |---|---|---|
 | Пустой или слишком длинный `question` | Pydantic | 422 |
-| Нет или некорректный `X-User-Id` | зависимость `get_user_id` | 400 |
+| Нет токена или он недействителен | зависимость `get_user_id` (спека `jwt-auth`) | 401 |
 | Ошибка или таймаут модели | исключение не перехватывается, FastAPI отвечает | 500 |
 | Ошибка Langfuse при записи атрибутов, чтении `trace_id`, `flush` | перехватывается в `tracing.py`, пишется в лог | ответ не меняется |
 
@@ -173,7 +173,7 @@ SDK Langfuse отправляет данные в фоне и не блокир�
 5. **Проверено при реализации.** Обёртка `langfuse.openai` использует клиент, созданный явно через `Langfuse(...)`, без переменных окружения. Generation вложена в корневой спан и содержит `user_id`, теги, `context_found`, модель и токены (проверено на встроенном в память экспортёре спанов).
 
 ## Наблюдения при реализации
-- **`user_id` только US-ASCII, до 200 символов.** Langfuse отклоняет остальные значения. Поэтому `get_user_id` возвращает `400` и для не-ASCII значения (дополнение к требованию 1.5).
+- **`user_id` только US-ASCII, до 200 символов.** Langfuse отклоняет остальные значения. Поэтому токен с не-ASCII `sub` отклоняется с `401` (`domain/identity.validate_user_id`, спека `jwt-auth`).
 - **Трейсинг отключён или ключей нет:** `trace_id` равен `None`, в ответе `trace_id: null`.
 - **Langfuse недоступен:** запрос не блокируется (порядка 10 мс), исключений нет. `flush()` при остановке сервиса блокируется примерно на 3 секунды (повторы отправки) и пишет ошибки в лог.
 - **Тесты** выключают трейсинг через `tests/conftest.py` (`LANGFUSE_TRACING_ENABLED=false`).
