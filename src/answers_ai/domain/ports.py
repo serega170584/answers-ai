@@ -22,3 +22,12 @@ class TokenVerifier(Protocol):
         Выбрасывает `TokenExpired` или `InvalidToken`.
         """
         ...
+
+
+class FeedbackSink(Protocol):
+    def record(self, trace_id: str, user_id: str, helpful: bool, comment: str | None) -> None:
+        """Сохраняет оценку ответа.
+
+        Не должен бросать исключения: сбой хранилища не ломает запрос.
+        """
+        ...

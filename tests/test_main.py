@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from answers_ai.adapters.jwt_verifier import JwtKeyError, JwtVerifier
 from answers_ai.adapters.ollama_readiness import OllamaReadiness
 from answers_ai.application.answer_question import AnswerQuestion
+from answers_ai.application.submit_feedback import SubmitFeedback
 from answers_ai.main import app
 from tests.jwt_support import AUDIENCE, ISSUER, build_token
 
@@ -44,6 +45,7 @@ def test_lifespan_builds_dependencies(configured_env):
         assert isinstance(app.state.answer_question, AnswerQuestion)
         assert isinstance(app.state.readiness, OllamaReadiness)
         assert isinstance(app.state.token_verifier, JwtVerifier)
+        assert isinstance(app.state.submit_feedback, SubmitFeedback)
         # старт не зависит от доступности Ollama и Langfuse: /health отвечает сразу
         assert client.get("/health").status_code == 200
 

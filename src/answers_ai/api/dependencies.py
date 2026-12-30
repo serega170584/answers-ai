@@ -5,6 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from answers_ai.api.errors import MESSAGE_MISSING_TOKEN, WWW_AUTHENTICATE, ApiError
 from answers_ai.application.answer_question import AnswerQuestion
+from answers_ai.application.submit_feedback import SubmitFeedback
 from answers_ai.domain.ports import ReadinessCheck, TokenVerifier
 
 # auto_error=False: отсутствие токена обрабатываем сами, в едином формате ошибок.
@@ -37,3 +38,7 @@ def get_answer_question(request: Request) -> AnswerQuestion:
 
 def get_readiness_check(request: Request) -> ReadinessCheck:
     return request.app.state.readiness
+
+
+def get_submit_feedback(request: Request) -> SubmitFeedback:
+    return request.app.state.submit_feedback

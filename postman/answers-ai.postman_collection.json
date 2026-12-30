@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "answers-ai",
-    "description": "Запросы к сервису answers-ai: POST /v1/answer, GET /health, GET /ready. Все ошибки имеют вид {\"error\": {\"code\", \"message\"}}. Аутентификация: JWT в заголовке Authorization: Bearer. Токен для разработки: `make jwt-keys` один раз, затем `make -s token SUB=ivan`, результат записать в переменную коллекции token. /health и /ready токена не требуют. Ответы 502 и 503 от модели и просроченный токен в коллекции не воспроизводятся (нужно остановить Ollama или ждать), они проверяются автотестами и вручную.",
+    "description": "Запросы к сервису answers-ai: POST /v1/answer, POST /v1/feedback, GET /health, GET /ready. Все ошибки имеют вид {\"error\": {\"code\", \"message\"}}. Аутентификация: JWT в заголовке Authorization: Bearer. Токен для разработки: `make jwt-keys` один раз, затем `make -s token SUB=ivan`, результат записать в переменную коллекции token. /health и /ready токена не требуют. Ответы 502 и 503 от модели и просроченный токен в коллекции не воспроизводятся (нужно остановить Ollama или ждать), они проверяются автотестами и вручную.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -13,6 +13,11 @@
       "key": "token",
       "value": "",
       "description": "JWT: make -s token SUB=ivan"
+    },
+    {
+      "key": "traceId",
+      "value": "",
+      "description": "Сохраняется запросами из папки Answer, используется в папке Оценки"
     }
   ],
   "item": [
@@ -337,7 +342,13 @@
                   "pm.test('trace_id - строка или null', () => {",
                   "  pm.expect(body).to.have.property('trace_id');",
                   "  if (body.trace_id !== null) pm.expect(body.trace_id).to.be.a('string');",
-                  "});"
+                  "});",
+                  "(() => {",
+                  "  const saved = pm.response.json();",
+                  "  if (pm.response.code === 200 && saved.trace_id) {",
+                  "    pm.collectionVariables.set('traceId', saved.trace_id);",
+                  "  }",
+                  "})();"
                 ]
               }
             }
@@ -378,7 +389,13 @@
                   "pm.test('Статус 200', () => pm.response.to.have.status(200));",
                   "pm.test('answer - непустая строка', () => {",
                   "  pm.expect(pm.response.json().answer).to.be.a('string').and.not.empty;",
-                  "});"
+                  "});",
+                  "(() => {",
+                  "  const saved = pm.response.json();",
+                  "  if (pm.response.code === 200 && saved.trace_id) {",
+                  "    pm.collectionVariables.set('traceId', saved.trace_id);",
+                  "  }",
+                  "})();"
                 ]
               }
             }
@@ -419,7 +436,13 @@
                   "pm.test('Статус 200', () => pm.response.to.have.status(200));",
                   "pm.test('answer - непустая строка', () => {",
                   "  pm.expect(pm.response.json().answer).to.be.a('string').and.not.empty;",
-                  "});"
+                  "});",
+                  "(() => {",
+                  "  const saved = pm.response.json();",
+                  "  if (pm.response.code === 200 && saved.trace_id) {",
+                  "    pm.collectionVariables.set('traceId', saved.trace_id);",
+                  "  }",
+                  "})();"
                 ]
               }
             }
@@ -447,6 +470,350 @@
               ]
             },
             "description": "Ни одно ключевое слово не совпадает, модель вызывается с промптом 'контекста нет'. В Langfuse у трейса будет context_found=false."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Оценки",
+      "description": "Сначала выполните любой запрос из папки Answer: он сохранит trace_id в переменную traceId. Проверки сохранения оценки в Langfuse (замена прежней оценки, маскирование комментария) выполняются вручную в интерфейсе Langfuse.",
+      "item": [
+        {
+          "name": "Положительная оценка (202)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('traceId')) {",
+                  "  throw new Error('Сначала выполните запрос из папки Answer: он сохранит traceId');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 202', () => pm.response.to.have.status(202));",
+                  "pm.test('status accepted', () => pm.expect(pm.response.json().status).to.eql('accepted'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"value\": 1,\n  \"comment\": \"Спасибо, ответ помог\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "Оценка 1 к трейсу из последнего ответа."
+          }
+        },
+        {
+          "name": "Смена на отрицательную с контактами в комментарии (202)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('traceId')) {",
+                  "  throw new Error('Сначала выполните запрос из папки Answer: он сохранит traceId');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 202', () => pm.response.to.have.status(202));",
+                  "pm.test('status accepted', () => pm.expect(pm.response.json().status).to.eql('accepted'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"value\": 0,\n  \"comment\": \"Передумал. Пишите на ivan@example.com или +998 90 123 45 67\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "Тот же пользователь и тот же трейс: в Langfuse прежняя оценка должна замениться, а комментарий выглядеть как «Передумал. Пишите на [EMAIL] или [PHONE]»."
+          }
+        },
+        {
+          "name": "Оценка без комментария (202)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('traceId')) {",
+                  "  throw new Error('Сначала выполните запрос из папки Answer: он сохранит traceId');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 202', () => pm.response.to.have.status(202));",
+                  "pm.test('status accepted', () => pm.expect(pm.response.json().status).to.eql('accepted'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"value\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "Комментарий необязателен."
+          }
+        },
+        {
+          "name": "Неверный trace_id (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 422', () => pm.response.to.have.status(422));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('Код validation_error', () => pm.expect(error.code).to.eql('validation_error'));",
+                  "pm.test('details указывает на поле trace_id', () => {",
+                  "  pm.expect(error.details.map(d => d.field)).to.include('trace_id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trace_id\": \"abc\",\n  \"value\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "trace_id должен состоять ровно из 32 символов 0-9a-f."
+          }
+        },
+        {
+          "name": "Значение value строкой (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 422', () => pm.response.to.have.status(422));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('Код validation_error', () => pm.expect(error.code).to.eql('validation_error'));",
+                  "pm.test('details указывает на поле value', () => {",
+                  "  pm.expect(error.details.map(d => d.field)).to.include('value');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trace_id\": \"0123456789abcdef0123456789abcdef\",\n  \"value\": \"1\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "value принимается только числом 1 или 0: строка, true и 1.5 отклоняются."
+          }
+        },
+        {
+          "name": "Слишком длинный комментарий (422)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('longComment', 'я'.repeat(1001));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 422', () => pm.response.to.have.status(422));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('Код validation_error', () => pm.expect(error.code).to.eql('validation_error'));",
+                  "pm.test('details указывает на поле comment', () => {",
+                  "  pm.expect(error.details.map(d => d.field)).to.include('comment');",
+                  "});",
+                  "pm.test('Присланное значение не возвращается', () => {",
+                  "  pm.expect(pm.response.text()).to.not.include('я'.repeat(50));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trace_id\": \"0123456789abcdef0123456789abcdef\",\n  \"value\": 1,\n  \"comment\": \"{{longComment}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "1001 символ при лимите 1000. Строка формируется в pre-request скрипте."
+          }
+        },
+        {
+          "name": "Без токена (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Код missing_token', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('missing_token');",
+                  "});",
+                  "pm.test('Заголовок WWW-Authenticate: Bearer', () => {",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.eql('Bearer');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trace_id\": \"0123456789abcdef0123456789abcdef\",\n  \"value\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "Оценка требует токен так же, как ответ на вопрос.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         }
       ]
