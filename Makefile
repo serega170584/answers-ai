@@ -6,8 +6,9 @@ BIN := $(VENV)/bin
 PORT ?= 8000
 LANGFUSE_DIR := infra/langfuse
 COMPOSE := docker compose --project-directory $(LANGFUSE_DIR)
+KEYS_DIR := .keys
 
-.PHONY: help install run test lint format check \
+.PHONY: help install run test lint format check jwt-keys \
 	langfuse-up langfuse-down langfuse-stop langfuse-ps langfuse-logs
 
 help: ## Показать список команд
@@ -33,6 +34,14 @@ check: ## Линтер, проверка форматирования и тес�
 	$(BIN)/ruff check .
 	$(BIN)/ruff format --check .
 	$(BIN)/pytest
+
+jwt-keys: ## Создать пару ключей RS256 в .keys/ (существующие не перезаписывает)
+	@test ! -e $(KEYS_DIR)/jwt_private.pem || { echo "Ключи уже есть в $(KEYS_DIR)/. Удалите их вручную, если нужны новые."; exit 1; }
+	@mkdir -p $(KEYS_DIR)
+	@umask 077 && openssl genrsa -out $(KEYS_DIR)/jwt_private.pem 2048
+	@openssl rsa -in $(KEYS_DIR)/jwt_private.pem -pubout -out $(KEYS_DIR)/jwt_public.pem
+	@chmod 600 $(KEYS_DIR)/jwt_private.pem
+	@echo "Готово: $(KEYS_DIR)/jwt_private.pem (приватный, не коммитить) и $(KEYS_DIR)/jwt_public.pem"
 
 langfuse-up: ## Запустить стек Langfuse в фоне
 	$(COMPOSE) up -d
