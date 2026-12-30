@@ -4,9 +4,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from answers_ai.adapters.llm_openai_compat import OpenAICompatLLM
+from answers_ai.adapters.ollama_readiness import OllamaReadiness
 from answers_ai.adapters.retriever_memory import InMemoryRetriever
 from answers_ai.api.errors import register_exception_handlers
-from answers_ai.api.routes import answer
+from answers_ai.api.routes import answer, health
 from answers_ai.application.answer_question import AnswerQuestion
 from answers_ai.config import Settings
 from answers_ai.observability.tracing import init_langfuse, shutdown_langfuse
@@ -22,6 +23,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         timeout=settings.llm_timeout_seconds,
     )
     app.state.answer_question = AnswerQuestion(retriever=InMemoryRetriever(), llm=llm)
+    # Клиент не соединяется при создании, поэтому старт не зависит от доступности Ollama.
+    app.state.readiness = OllamaReadiness(base_url=settings.ollama_url, model=settings.model)
     try:
         yield
     finally:
@@ -31,3 +34,4 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="answers-ai", lifespan=lifespan)
 register_exception_handlers(app)
 app.include_router(answer.router)
+app.include_router(health.router)

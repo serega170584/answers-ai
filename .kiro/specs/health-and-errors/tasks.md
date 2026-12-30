@@ -46,21 +46,21 @@
     - несуществующий путь даёт `404` с `http_error`, `GET /v1/answer` даёт `405`
     - _Треб. 3.5, 4.4, 5.1, 5.2, 6.4, 6.5_
 
-- [ ] 5. Эндпоинты health и ready
-  - [ ] 5.1 `api/routes/health.py`: `GET /health` без зависимостей, `GET /ready` через `ReadinessCheck` (`200` или `503` с `reason`); в `api/dependencies.py` добавить `get_readiness_check`
+- [x] 5. Эндпоинты health и ready
+  - [x] 5.1 `api/routes/health.py`: `GET /health` без зависимостей, `GET /ready` через `ReadinessCheck` (`200` или `503` с `reason`); в `api/dependencies.py` добавить `get_readiness_check`
     - _Треб. 1.1, 1.2, 2.2, 2.3, 2.6_
-  - [ ] 5.2 `main.py`: создать `OllamaReadiness` в `lifespan` и положить в `app.state.readiness`, вызвать `register_exception_handlers(app)` (уже сделано в задаче 4), подключить роутер `health`; убедиться, что старт сервиса не зависит от доступности Ollama
+  - [x] 5.2 `main.py`: создать `OllamaReadiness` в `lifespan` и положить в `app.state.readiness`, вызвать `register_exception_handlers(app)` (уже сделано в задаче 4), подключить роутер `health`; убедиться, что старт сервиса не зависит от доступности Ollama
     - _Треб. 2.1, 5.1, 6.1_
-  - [ ]* 5.3 Тесты `tests/api/test_health.py` с подменой зависимости: `/health` отдаёт `200` и не вызывает проверку готовности; `/ready` отдаёт `200 ready`, а при `ready=False` отдаёт `503` и `reason`; в теле нет адреса и текстов исключений
+  - [x]* 5.3 Тесты `tests/api/test_health.py` с подменой зависимости: `/health` отдаёт `200` и не вызывает проверку готовности; `/ready` отдаёт `200 ready`, а при `ready=False` отдаёт `503` и `reason`; в теле нет адреса и текстов исключений
     - _Треб. 1.1, 1.2, 2.2, 2.3, 2.6_
 
-- [ ] 6. Контрольная точка: автоматические проверки
+- [x] 6. Контрольная точка: автоматические проверки
   - Выполнить `make check`: линтер, форматирование и все тесты (этапа 1 и этапа 2). Исправить замечания.
 
-- [ ] 7. Документация и инструменты
-  - [ ] 7.1 Обновить Postman-коллекцию: добавить запросы `GET /health` и `GET /ready`, в проверки ошибок добавить проверку `error.code` (`validation_error`, `invalid_user_id`); добавить запросы на `404` и `405`
+- [x] 7. Документация и инструменты
+  - [x] 7.1 Обновить Postman-коллекцию: добавить запросы `GET /health` и `GET /ready`, в проверки ошибок добавить проверку `error.code` (`validation_error`, `invalid_user_id`); добавить запросы на `404` и `405`
     - _Треб. 6.1, 6.2, 6.3, 6.4_
-  - [ ] 7.2 Обновить steering: `structure.md` (новые файлы и пометка, что `api` читает состояние через порт `ReadinessCheck`), `product.md` (этап 2 в разделе текущих), `observability.md` (ошибки помечаются на корневом спане, `/health` и `/ready` не трассируются)
+  - [x] 7.2 Обновить steering: `structure.md` (новые файлы и пометка, что `api` читает состояние через порт `ReadinessCheck`), `product.md` (этап 2 в разделе текущих), `observability.md` (ошибки помечаются на корневом спане, `/health` и `/ready` не трассируются)
     - _Треб. 7.1, 7.2_
 
 - [ ] 8. Проверка вручную с реальными Langfuse и Ollama

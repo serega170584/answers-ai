@@ -1,14 +1,91 @@
 {
   "info": {
     "name": "answers-ai",
-    "description": "Запросы к сервису answers-ai (этап 1): POST /v1/answer. Переменные коллекции: baseUrl, userId.",
+    "description": "Запросы к сервису answers-ai: POST /v1/answer, GET /health, GET /ready. Все ошибки имеют вид {\"error\": {\"code\", \"message\"}}. Переменные коллекции: baseUrl, userId. Ответы 502 и 503 от модели в коллекции не воспроизводятся (нужно остановить Ollama), их проверяют вручную.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:8000" },
-    { "key": "userId", "value": "user-1" }
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "userId",
+      "value": "user-1"
+    }
   ],
   "item": [
+    {
+      "name": "Состояние",
+      "item": [
+        {
+          "name": "GET /health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Liveness: процесс жив. Внешние системы не опрашиваются."
+          }
+        },
+        {
+          "name": "GET /ready",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200 или 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('status ready', () => pm.expect(body.status).to.eql('ready'));",
+                  "} else {",
+                  "  pm.test('status not_ready', () => pm.expect(body.status).to.eql('not_ready'));",
+                  "  pm.test('известная причина', () => {",
+                  "    pm.expect(body.reason).to.be.oneOf(['unreachable', 'bad_response', 'model_not_found']);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ready"
+              ]
+            },
+            "description": "Readiness: Ollama отвечает и модель из MODEL установлена. 503 при проблемах с моделью. Langfuse в проверку не входит."
+          }
+        }
+      ]
+    },
     {
       "name": "Answer",
       "item": [
@@ -36,8 +113,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-User-Id", "value": "{{userId}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -45,8 +128,13 @@
             },
             "url": {
               "raw": "{{baseUrl}}/v1/answer",
-              "host": ["{{baseUrl}}"],
-              "path": ["v1", "answer"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
             },
             "description": "Вопрос содержит ключевое слово 'доставк', поэтому находится документ про доставку."
           }
@@ -70,8 +158,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-User-Id", "value": "{{userId}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -79,8 +173,13 @@
             },
             "url": {
               "raw": "{{baseUrl}}/v1/answer",
-              "host": ["{{baseUrl}}"],
-              "path": ["v1", "answer"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
             },
             "description": "Ключевое слово 'вернуть' находит документ про возврат."
           }
@@ -104,8 +203,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-User-Id", "value": "{{userId}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -113,8 +218,13 @@
             },
             "url": {
               "raw": "{{baseUrl}}/v1/answer",
-              "host": ["{{baseUrl}}"],
-              "path": ["v1", "answer"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
             },
             "description": "Ни одно ключевое слово не совпадает, модель вызывается с промптом 'контекста нет'. В Langfuse у трейса будет context_found=false."
           }
@@ -131,15 +241,28 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Статус 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('Статус 422', () => pm.response.to.have.status(422));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('Код validation_error', () => pm.expect(error.code).to.eql('validation_error'));",
+                  "pm.test('details указывает на поле question', () => {",
+                  "  pm.expect(error.details.map(d => d.field)).to.include('question');",
+                  "});"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-User-Id", "value": "{{userId}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -147,8 +270,13 @@
             },
             "url": {
               "raw": "{{baseUrl}}/v1/answer",
-              "host": ["{{baseUrl}}"],
-              "path": ["v1", "answer"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
             },
             "description": "Строка из пробелов после strip() пуста."
           }
@@ -160,22 +288,40 @@
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.variables.set('longQuestion', 'x'.repeat(1001));"]
+                "exec": [
+                  "pm.variables.set('longQuestion', 'x'.repeat(1001));"
+                ]
               }
             },
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Статус 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('Статус 422', () => pm.response.to.have.status(422));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('Код validation_error', () => pm.expect(error.code).to.eql('validation_error'));",
+                  "pm.test('details указывает на поле question', () => {",
+                  "  pm.expect(error.details.map(d => d.field)).to.include('question');",
+                  "});",
+                  "pm.test('Присланное значение не возвращается', () => {",
+                  "  pm.expect(pm.response.text()).to.not.include('x'.repeat(50));",
+                  "});"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-User-Id", "value": "{{userId}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -183,8 +329,13 @@
             },
             "url": {
               "raw": "{{baseUrl}}/v1/answer",
-              "host": ["{{baseUrl}}"],
-              "path": ["v1", "answer"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
             },
             "description": "1001 символ при лимите 1000. Строка формируется в pre-request скрипте."
           }
@@ -196,15 +347,28 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Статус 422', () => pm.response.to.have.status(422));"]
+                "exec": [
+                  "pm.test('Статус 422', () => pm.response.to.have.status(422));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('Код validation_error', () => pm.expect(error.code).to.eql('validation_error'));",
+                  "pm.test('details указывает на поле question', () => {",
+                  "  pm.expect(error.details.map(d => d.field)).to.include('question');",
+                  "});"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-User-Id", "value": "{{userId}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -212,8 +376,13 @@
             },
             "url": {
               "raw": "{{baseUrl}}/v1/answer",
-              "host": ["{{baseUrl}}"],
-              "path": ["v1", "answer"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
             }
           }
         },
@@ -224,14 +393,22 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Статус 400', () => pm.response.to.have.status(400));"]
+                "exec": [
+                  "pm.test('Статус 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Код invalid_user_id', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('invalid_user_id');",
+                  "});"
+                ]
               }
             }
           ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -239,10 +416,85 @@
             },
             "url": {
               "raw": "{{baseUrl}}/v1/answer",
-              "host": ["{{baseUrl}}"],
-              "path": ["v1", "answer"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
             },
             "description": "Postman не добавляет X-User-Id сам, поэтому заголовок отсутствует."
+          }
+        }
+      ]
+    },
+    {
+      "name": "HTTP-ошибки",
+      "item": [
+        {
+          "name": "Несуществующий путь (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 404', () => pm.response.to.have.status(404));",
+                  "const error = pm.response.json().error;",
+                  "pm.test('Код http_error', () => pm.expect(error.code).to.eql('http_error'));",
+                  "pm.test('Сообщение Not Found', () => pm.expect(error.message).to.eql('Not Found'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/no-such-path",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "no-such-path"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Неверный метод (405)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 405', () => pm.response.to.have.status(405));",
+                  "pm.test('Код http_error', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('http_error');",
+                  "});",
+                  "pm.test('Allow содержит POST', () => {",
+                  "  pm.expect(pm.response.headers.get('Allow')).to.include('POST');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/answer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "answer"
+              ]
+            },
+            "description": "GET на путь, который принимает только POST."
           }
         }
       ]

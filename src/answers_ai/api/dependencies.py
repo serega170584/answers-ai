@@ -4,6 +4,7 @@ from fastapi import Header, Request
 
 from answers_ai.api.errors import ApiError
 from answers_ai.application.answer_question import AnswerQuestion
+from answers_ai.domain.ports import ReadinessCheck
 
 MAX_USER_ID_LENGTH = 128
 
@@ -22,3 +23,7 @@ def get_user_id(x_user_id: Annotated[str | None, Header()] = None) -> str:
 
 def get_answer_question(request: Request) -> AnswerQuestion:
     return request.app.state.answer_question
+
+
+def get_readiness_check(request: Request) -> ReadinessCheck:
+    return request.app.state.readiness
